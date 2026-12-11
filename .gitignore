@@ -1,0 +1,79 @@
+# macOS
+.DS_Store
+
+# Brainstorm notes (kept local)
+conv.txt
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Local data: dev databases, Claude Code transcripts from dev and live tests
+.data/
+*.db
+*.db-wal
+*.db-shm
+
+# Eval cases about your own email, and eval results
+evals/**/*.private.jsonl
+evals/**/results*.json
+
+# The owner's own data downloads (Meta, Takeout, chat exports): never commit
+/data/
+
+# Secrets and per-machine config
+.env
+.env.*
+infra/deploy.env
+sift.env
+sync.env
+
+# iOS (the Xcode project is generated from project.yml by XcodeGen)
+apps/ios/Sift.xcodeproj/
+apps/ios/Sift/Info.plist
+apps/ios/Config/Local.xcconfig
+apps/ios/build/
+apps/ios/SiftCore/.build/
+apps/ios/SiftCore/.swiftpm/
+xcuserdata/
+DerivedData/
+
+# The Mac photo helper, built from source by make collect-photos
+apps/mac/photokit-helper/.build/
+
+# Output pasted from runs on the owner's own data
+output.txt
+*.log
+
+# Large or binary data: models, media, archives, databases. Nothing like this belongs in
+# git; force-add (git add -f) a small asset only on purpose.
+models/
+*.sqlite
+*.sqlite3
+*.gguf
+*.bin
+*.safetensors
+*.onnx
+*.pt
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.heic
+*.HEIC
+*.jpg
+*.jpeg
+*.JPG
+*.png
+*.PNG
+*.gif
+*.mov
+*.MOV
+*.mp4
+*.m4a
+*.mp3
+*.wav
+*.pdf
