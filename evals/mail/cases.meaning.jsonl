@@ -1,0 +1,39 @@
+# Search-by-meaning cases for the sample mailbox (sift_agent/mail/demo.py): questions that
+# avoid the emails' own words, and questions in another language than the email. Keyword
+# search misses most of them; `make eval-mail-meaning` scores them by meaning.
+{"id": "dentist-visit", "query": "when do I see the dentist", "expect": ["demo:demo-18"]}
+{"id": "streaming-cost", "query": "what do I pay monthly to watch shows", "expect": ["demo:demo-20"]}
+{"id": "japan-stay", "query": "where am I sleeping during the Japan trip", "expect": ["demo:demo-16"]}
+{"id": "japan-flight", "query": "when does my plane leave for Japan", "expect": ["demo:demo-15"]}
+{"id": "renewal-price", "query": "how much will the apartment cost if I stay another year", "expect": ["demo:demo-11"]}
+{"id": "noodle-rec", "query": "the noodle restaurant my friend suggested", "expect": ["demo:demo-13"]}
+{"id": "cab-noodles", "query": "what did the cab cost from the noodle shop", "expect": ["demo:demo-22"]}
+{"id": "tank-swapped", "query": "when was the hot water tank swapped", "expect": ["demo:demo-02", "demo:demo-03", "demo:demo-04"]}
+{"id": "insure-car", "query": "how much more will I pay to insure my car", "expect": ["demo:demo-12"]}
+{"id": "gym-hold", "query": "did I put my fitness club on hold", "expect": ["demo:demo-32"]}
+{"id": "pan-shipment", "query": "frying pan shipment status", "expect": ["demo:demo-17"]}
+{"id": "bank-2fa", "query": "2FA number for my finances", "expect": ["demo:demo-19"]}
+{"id": "trek-photos", "query": "snapshots from our trek last weekend", "expect": ["demo:demo-23"]}
+{"id": "quarterly-input", "query": "coworker asked for my input on the quarterly plan", "expect": ["demo:demo-24", "demo:demo-25"]}
+{"id": "dessert-90th", "query": "where's the dessert for the 90th coming from", "expect": ["demo:demo-34", "demo:demo-35"]}
+{"id": "grandma-venue", "query": "where are we eating for grandmother's party", "expect": ["demo:demo-33"]}
+{"id": "db-digest", "query": "the tech digest about databases", "expect": ["demo:demo-26"]}
+{"id": "parcel-hours", "query": "parcel locker opening times at my apartment", "expect": ["demo:demo-28"]}
+{"id": "housing-payment", "query": "monthly housing payment amount", "expect": ["demo:demo-01", "demo:demo-11", "demo:demo-rent-0", "demo:demo-rent-1", "demo:demo-rent-2", "demo:demo-rent-3", "demo:demo-rent-4", "demo:demo-rent-5"]}
+{"id": "ai-phones", "query": "article about AI that runs on phones", "expect": ["demo:demo-27"]}
+{"id": "zh-dentist", "query": "牙医预约是什么时候", "expect": ["demo:demo-18"]}
+{"id": "zh-rent", "query": "我的房租多少钱", "expect": ["demo:demo-01", "demo:demo-11", "demo:demo-rent-0", "demo:demo-rent-1", "demo:demo-rent-2", "demo:demo-rent-3", "demo:demo-rent-4", "demo:demo-rent-5"]}
+{"id": "zh-seat", "query": "去东京的航班座位号", "expect": ["demo:demo-15"]}
+{"id": "zh-insurance", "query": "车险涨了多少", "expect": ["demo:demo-12"]}
+{"id": "ja-dentist", "query": "歯医者の予約はいつ", "expect": ["demo:demo-18"]}
+{"id": "ja-cake", "query": "おばあちゃんのケーキはどこのパン屋", "expect": ["demo:demo-34", "demo:demo-35"]}
+{"id": "en-zh-meeting", "query": "parent-teacher meeting at school", "expect": ["demo:demo-40"]}
+{"id": "zh-zh-meeting", "query": "家长会是几点", "expect": ["demo:demo-40"]}
+{"id": "en-zh-package", "query": "was my package signed for", "expect": ["demo:demo-41"]}
+{"id": "en-zh-mom", "query": "what is mom cooking this weekend", "expect": ["demo:demo-42"]}
+{"id": "en-zh-card", "query": "credit card bill due date", "expect": ["demo:demo-43"]}
+{"id": "en-ja-ryokan", "query": "ryokan reservation in Kyoto", "expect": ["demo:demo-44"]}
+{"id": "ja-ja-ryokan", "query": "京都の宿は何泊", "expect": ["demo:demo-44"]}
+{"id": "en-ja-party", "query": "year-end party location", "expect": ["demo:demo-45"]}
+{"id": "en-ja-coffee", "query": "coffee maker shipping", "expect": ["demo:demo-46"]}
+{"id": "zh-ja-ryokan", "query": "京都酒店预订", "expect": ["demo:demo-44"]}

@@ -1,0 +1,55 @@
+# SIFT embedding service: holds the embedding model (bge-m3, int8 ONNX, CPU) for search by
+# meaning. Never calls an LLM and has no network: it turns text into vectors and nothing
+# else. Started by sift-embed.socket on first use; stops itself after SIFT_EMBED_IDLE_S
+# without requests, so its memory is only used while SIFT is in use.
+# Installed to /etc/systemd/system/ by infra/deploy.sh; the model is fetched by deploy.
+[Unit]
+Description=SIFT embedding service (search by meaning, no LLM)
+Requires=sift-embed.socket
+After=sift-embed.socket
+
+[Service]
+Type=simple
+ExecStart=/opt/sift/venv/bin/python -m sift_agent embed-serve
+Environment=SIFT_EMBED_MODEL_DIR=/opt/sift/models/bge-m3
+Environment=SIFT_EMBED_IDLE_S=1800
+Environment=PYTHONUNBUFFERED=1
+Environment=HOME=/tmp
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=78
+# One thread for the sync job's batches, one for searches: never more than the two cores,
+# and other apps on the server keep their share.
+CPUQuota=150%
+Nice=5
+MemoryMax=1800M
+TasksMax=32
+
+# Its own throwaway user; reads only the app and the model, writes nothing.
+DynamicUser=yes
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/var/lib/sift -/var/lib/sift-sync -/var/lib/sift-mail -/etc/sift
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+CapabilityBoundingSet=
+AmbientCapabilities=

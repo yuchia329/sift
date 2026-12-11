@@ -1,0 +1,20 @@
+# Which-chat cases for the fictional topic chats (sift_agent/chats/topic_demo.py): a topic,
+# and the chat that should rank first in list_chats's about. `make eval-mail-meaning` runs
+# them with the local model (no LLM), with and without the owner's notes.
+{"id": "climbing-en", "about": "rock climbing", "expect": "line-climbing"}
+{"id": "climbing-zh", "about": "抱石", "expect": "line-climbing"}
+{"id": "climbing-trip", "about": "going to climb outdoors on a real rock face", "expect": "line-climbing"}
+{"id": "mango", "about": "where to buy mangoes", "expect": "line-fruit"}
+{"id": "fruit-zh", "about": "水果價格", "expect": "line-fruit"}
+{"id": "fruit-preorder", "about": "fruit pre-order and shipping fee", "expect": "line-fruit"}
+{"id": "grandma", "about": "grandma's birthday dinner", "expect": "whatsapp-kim-family"}
+{"id": "surgery", "about": "dad's operation", "expect": "whatsapp-kim-family"}
+{"id": "deadline", "about": "release deadline and bugs", "expect": "whatsapp-atlas-team"}
+{"id": "work-zh", "about": "工作專案進度", "expect": "whatsapp-atlas-team"}
+{"id": "vet", "about": "the cat is sick", "expect": "imessage-mia"}
+{"id": "marathon", "about": "marathon training", "expect": "line-runners"}
+{"id": "running-zh", "about": "跑步", "expect": "line-runners"}
+{"id": "boardgames", "about": "board games", "expect": "whatsapp-circle"}
+{"id": "badminton-en", "about": "badminton", "expect": "line-a-class"}
+{"id": "badminton-zh", "about": "羽毛球", "expect": "line-a-class"}
+{"id": "racket-sport", "about": "racket sports with friends", "expect": "line-a-class"}

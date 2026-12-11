@@ -1,0 +1,15 @@
+# SIFT embedding service socket: the sync job (sift-sync) and the web service (sift) send
+# text here and get vectors back (search by meaning). Only members of sift-mail can connect.
+# systemd starts sift-embed.service on the first connection. Installed by infra/deploy.sh.
+[Unit]
+Description=SIFT embedding service socket
+
+[Socket]
+ListenStream=/run/sift-embed.sock
+SocketUser=root
+SocketGroup=sift-mail
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
