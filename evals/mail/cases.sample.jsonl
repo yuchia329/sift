@@ -1,0 +1,26 @@
+# Sample eval cases for the fictional sample mailbox (sift_agent/mail/demo.py).
+# One JSON object per line: id, query (as the owner would ask it), expect (any of these
+# account:provider_id keys counts as found). Your own cases go in cases.private.jsonl
+# (gitignored), with keys from `make dev-mail-search` or `mail-search` on the server.
+{"id": "water-heater", "query": "when did they replace the water heater in my apartment", "expect": ["demo:demo-02", "demo:demo-03", "demo:demo-04"]}
+{"id": "water-off", "query": "how long was the water shut off", "expect": ["demo:demo-04"]}
+{"id": "rent-amount", "query": "how much is my rent", "expect": ["demo:demo-01", "demo:demo-rent-0", "demo:demo-rent-1", "demo:demo-rent-2", "demo:demo-rent-3", "demo:demo-rent-4", "demo:demo-rent-5", "demo:demo-11"]}
+{"id": "lease-renewal", "query": "what did they offer for the lease renewal", "expect": ["demo:demo-11"]}
+{"id": "package-room", "query": "package room hours", "expect": ["demo:demo-28"]}
+{"id": "ramen-rec", "query": "that ramen place Sam recommended", "expect": ["demo:demo-13"]}
+{"id": "ramen-ride", "query": "how much was the ride home from ramen", "expect": ["demo:demo-22"]}
+{"id": "flight", "query": "my flight confirmation to Tokyo", "expect": ["demo:demo-15"]}
+{"id": "seat", "query": "what seat did I get on the flight", "expect": ["demo:demo-15"]}
+{"id": "hotel", "query": "where am I staying in Tokyo", "expect": ["demo:demo-16"], "notes": "hard for keywords: the hotel email never says 'staying'"}
+{"id": "gym-freeze", "query": "did I pause my gym membership for the trip", "expect": ["demo:demo-32"]}
+{"id": "skillet", "query": "when was the skillet delivered", "expect": ["demo:demo-17"]}
+{"id": "dentist", "query": "dentist appointment", "expect": ["demo:demo-18"]}
+{"id": "insurance-premium", "query": "how much is my car insurance going up", "expect": ["demo:demo-12"]}
+{"id": "insurance-paid", "query": "did I pay the car insurance", "expect": ["demo:demo-29"]}
+{"id": "bank-code", "query": "bank verification code", "expect": ["demo:demo-19"]}
+{"id": "streaming", "query": "how much do I pay for streaming", "expect": ["demo:demo-20"]}
+{"id": "hike-photos", "query": "photos from the hike", "expect": ["demo:demo-23"]}
+{"id": "q3-review", "query": "Jordan asked me to review a planning doc", "expect": ["demo:demo-24", "demo:demo-25"]}
+{"id": "grandma-cake", "query": "which bakery is making grandma's cake", "expect": ["demo:demo-34", "demo:demo-35"]}
+{"id": "grandma-dinner", "query": "where is grandma's birthday dinner", "expect": ["demo:demo-33"]}
+{"id": "newsletter-sqlite", "query": "newsletter with SQLite tips", "expect": ["demo:demo-26"]}
