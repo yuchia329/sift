@@ -1,0 +1,9 @@
+// Build settings shared by every configuration of the Sift app target.
+// Personal signing values belong in Local.xcconfig (optional, git-ignored):
+//   cp Config/Local.xcconfig.example Config/Local.xcconfig
+// Without it, Simulator builds still work (placeholder bundle id, no team).
+
+SIFT_BUNDLE_ID = dev.example.sift
+SIFT_TEAM_ID =
+
+#include? "Local.xcconfig"

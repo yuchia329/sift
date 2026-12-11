@@ -1,0 +1,10 @@
+// Copy to Config/Local.xcconfig (git-ignored) to run SIFT on your own iPhone.
+
+// Your Apple Developer Team ID: Xcode > Settings > Accounts > (your team), or
+// developer.apple.com > Account > Membership details.
+// A free Personal Team works, but apps it signs expire after 7 days and must be
+// re-installed from Xcode. The paid Apple Developer Program ($99/yr) signs for a year.
+SIFT_TEAM_ID = ABCDE12345
+
+// Must be unique for your team; reverse DNS of a domain you control is a good choice.
+SIFT_BUNDLE_ID = com.yourname.sift
