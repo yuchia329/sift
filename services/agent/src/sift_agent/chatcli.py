@@ -633,11 +633,11 @@ def _collect_google(args: argparse.Namespace) -> int:
     from .chats.archive import Archive, ArchiveError
     from .chats.collect import GOOGLE_STATE_PATH, STATE_DIR
     from .chats.line_db import load_skip
-    from .chats.takeout import HISTORY_IDS, ZIP_PREFIXES, Takeout
+    from .chats.takeout import SKIP_IDS, ZIP_PREFIXES, Takeout
 
     skip_path = args.skip_file or STATE_DIR / "google-skip.json"
     if args.skip or args.unskip:
-        return _edit_skip_list(args, skip_path, lambda c: c in HISTORY_IDS)
+        return _edit_skip_list(args, skip_path, lambda c: c in SKIP_IDS)
     paths = _downloads(args.paths, ZIP_PREFIXES, "Google Takeout", "TAKEOUT")
     if paths is None:
         return 1
@@ -673,6 +673,11 @@ def _collect_google(args: argparse.Namespace) -> int:
             if args.check:
                 listed = "; ".join(f"{h} {n}" for h, n in sorted(report.histories.items()))
                 print(f"Histories: {listed or 'none'}.")
+                if report.gemini_conversations:
+                    print(
+                        f"Gemini: {report.gemini_conversations} conversations,"
+                        f" {report.gemini_messages} prompts and answers."
+                    )
                 _print_skipped_folders(archive.skipped, ZIP_PREFIXES, sys.stdout)
                 print(
                     f"Left out: {report.ads_left_out} ads Google showed, {report.duplicates}"

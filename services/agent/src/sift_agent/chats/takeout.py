@@ -12,6 +12,11 @@ What is read, as histories of the owner's own activity (model.py), one per produ
   ("Searched for guitar chords", "Watched …"), with the site of a visited page. A watched
   video's sender is its channel and a visited page's its site; the owner's otherwise. Ads
   Google showed (details "From Google Ads") and where the owner was are left out.
+- Gemini Apps, from My Activity: each conversation (its gemini.google.com/app link) becomes a
+  chat of its own, app google, title "Gemini: " and the first prompt: the owner's prompts, with
+  the names of files attached, and Gemini's answers (Takeout gives them as HTML, kept as
+  plain text). Gemini entries without a conversation link (cleared, created) stay in "Google
+  activity". The files attached are not sent.
 - Chrome's browsing history (History.json): page titles and sites, never the addresses
   (they can carry tokens).
 - Maps: saved places and reviews. Labeled places (home, work) are left out.
@@ -30,7 +35,8 @@ import io
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -48,6 +54,12 @@ CHROME = ("google", "google-chrome", "Chrome history")
 OTHER = ("google", "google-activity", "Google activity")
 HISTORIES = (SEARCH, YOUTUBE, MAPS, CHROME, OTHER)
 HISTORY_IDS = frozenset(h[1] for h in HISTORIES)
+GEMINI = "gemini"  # on the skip list: every Gemini conversation
+SKIP_IDS = HISTORY_IDS | {GEMINI}
+GEMINI_SENDER = "Gemini"
+_GEMINI_LINK = re.compile(r"^https://gemini\.google\.com/app/([A-Za-z0-9_-]{6,64})$")
+_PROMPT_MAX = 8000  # a prompt can hold a pasted document
+_ANSWER_MAX = 16000
 
 _GOOGLE_HOSTS = re.compile(r"(^|\.)(google\.[a-z.]+|youtube\.com|youtu\.be|goo\.gl|gstatic\.com)$")
 _SEARCH_PRODUCTS = {"search", "image search", "video search"}
@@ -76,6 +88,8 @@ class TakeoutReport:
     """What a Takeout holds, without content: for the terminal and --check."""
 
     histories: Counter[str] = field(default_factory=Counter)  # SIFT id: entries
+    gemini_conversations: int = 0
+    gemini_messages: int = 0  # prompts and answers
     ads_left_out: int = 0
     duplicates: int = 0
     activity_html: int = 0  # My Activity files in HTML: Takeout must be asked for JSON
@@ -96,6 +110,21 @@ class Takeout:
         seen: set[tuple[str, str]] = set()
         visits: set[tuple[int, str]] = set()  # My Activity's Chrome visits, by second and site
         browser: list[tuple[Member, Any]] = []
+        gemini: dict[str, WaChat] = {}
+
+        def gemini_for(conversation: str) -> WaChat:
+            chat = gemini.get(conversation)
+            if chat is None:
+                key = hashlib.sha256(f"gemini:{conversation}".encode()).hexdigest()[:20]
+                chat = gemini[conversation] = WaChat(
+                    key=key,
+                    chat_id=f"gemini-{key[:10]}",
+                    title="Gemini",
+                    is_group=False,
+                    app="google",
+                    me=me,
+                )
+            return chat
 
         def chat_for(history: tuple[str, str, str]) -> WaChat:
             app, chat_id, title = history
@@ -126,7 +155,7 @@ class Takeout:
             data = self.archive.json(member.path)
             if _is_activity(data):
                 for entry in data:
-                    self._activity(entry, chat_for, me, seen, visits)
+                    self._activity(entry, chat_for, me, seen, visits, gemini_for)
             elif isinstance(data, dict) and isinstance(data.get("Browser History"), list):
                 browser.append((member, data["Browser History"]))
             elif _is_places(data):
@@ -143,6 +172,15 @@ class Takeout:
             chat.fingerprint = _fingerprint(chat)
             self.report.histories[chat.chat_id] = len(chat.messages)
             out.append(chat)
+        if GEMINI not in skip:
+            for chat in gemini.values():
+                chat.messages.sort(key=lambda m: m.date)
+                first = next((m.text for m in chat.messages if m.sender == me), "")
+                chat.title = f"Gemini: {_short(first.split(chr(10) + '[attached: ')[0])}"
+                chat.fingerprint = _fingerprint(chat)
+                self.report.gemini_conversations += 1
+                self.report.gemini_messages += len(chat.messages)
+                out.append(chat)
         return out
 
     # ----- My Activity -----
@@ -154,6 +192,7 @@ class Takeout:
         me: str,
         seen: set[tuple[str, str]],
         visits: set[tuple[int, str]],
+        gemini_for: Any = None,
     ) -> None:
         if not isinstance(entry, dict):
             return
@@ -172,6 +211,10 @@ class Takeout:
         seen.add(mark)
         header = entry.get("header") if isinstance(entry.get("header"), str) else ""
         products = [p for p in entry.get("products") or [] if isinstance(p, str)]
+        conversation = _gemini_conversation(entry, products, header)
+        if conversation and gemini_for is not None:
+            self._gemini(entry, title, when, gemini_for(conversation), me)
+            return
         history = _route(products[0] if products else header, header)
         url = entry.get("titleUrl") if isinstance(entry.get("titleUrl"), str) else ""
         site = _site(url)
@@ -194,6 +237,33 @@ class Takeout:
         if history is CHROME and site:
             visits.add((int(when.timestamp()), site))
         chat_for(history).messages.append(ChatMessage(when, sender[:200], text[:4000], "text"))
+
+    def _gemini(
+        self, entry: dict[str, Any], title: str, when: datetime, chat: WaChat, me: str
+    ) -> None:
+        """A prompt and Gemini's answer. Takeout's title is "Prompted " and the prompt (in an
+        English account); the answer is HTML in safeHtmlItem."""
+        prompt = title.strip()
+        if prompt.startswith("Prompted "):
+            prompt = prompt[len("Prompted ") :].strip()
+        prompt = _cut(prompt, _PROMPT_MAX)
+        files = [
+            " ".join(f.split())[:100]
+            for f in entry.get("attachedFiles") or []
+            if isinstance(f, str) and f.strip()
+        ]
+        if files:
+            prompt += f"\n[attached: {', '.join(files)}]"
+        chat.messages.append(ChatMessage(when, me, prompt, "text"))
+        html = "\n".join(
+            item["html"]
+            for item in entry.get("safeHtmlItem") or []
+            if isinstance(item, dict) and isinstance(item.get("html"), str)
+        )
+        answer = _cut(html_text(html), _ANSWER_MAX)
+        if answer:
+            later = when + timedelta(milliseconds=1)  # after its prompt
+            chat.messages.append(ChatMessage(later, GEMINI_SENDER, answer, "text"))
 
     def _browser(self, entries: list[Any], chat: WaChat, visits: set[tuple[int, str]]) -> None:
         for entry in entries:
@@ -255,10 +325,10 @@ class Takeout:
         if member.size < 200:
             return False
         try:
-            head = self.archive.head(member.path, 65536)
+            head = self.archive.head(member.path, 512 * 1024)  # styles come first: ~140 KB
         except OSError:
             return False
-        return b"outer-cell" in head and b"mdl-" in head
+        return b"mdl-" in head and (b"outer-cell" in head or b"content-cell" in head)
 
     def _note_unread(self, member: Member, data: Any) -> None:
         self.report.other_json += 1
@@ -301,6 +371,85 @@ def _route(product: str, header: str) -> tuple[str, str, str]:
     if "chrome" in words:
         return CHROME
     return OTHER
+
+
+def _gemini_conversation(entry: dict[str, Any], products: list[str], header: str) -> str:
+    """The id of the Gemini conversation an entry belongs to, from its link; "" for others."""
+    if "gemini" not in " ".join([*products, header]).lower():
+        return ""
+    for detail in entry.get("details") or []:
+        url = detail.get("url") if isinstance(detail, dict) else None
+        match = _GEMINI_LINK.match(url) if isinstance(url, str) else None
+        if match:
+            return match.group(1)
+    return ""
+
+
+_BLOCKS = frozenset("p div h1 h2 h3 h4 h5 h6 ul ol table blockquote hr section".split())
+
+
+class _PlainText(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.pre = 0
+        self.hidden = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("script", "style"):
+            self.hidden += 1
+        elif tag == "li":
+            self.parts.append("\n- ")
+        elif tag == "br":
+            self.parts.append("\n")
+        elif tag in ("td", "th"):
+            at_start = not self.parts or self.parts[-1].endswith("\n")
+            self.parts.append("| " if at_start else " | ")
+        elif tag == "pre":
+            self.pre += 1
+            self.parts.append("\n")
+        elif tag in _BLOCKS:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("script", "style"):
+            self.hidden = max(0, self.hidden - 1)
+        elif tag in ("pre", "tr"):
+            self.pre = max(0, self.pre - (tag == "pre"))
+            self.parts.append("\n")
+        elif tag in _BLOCKS:
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self.hidden:
+            self.parts.append(data if self.pre else re.sub(r"\s+", " ", data))
+
+
+def html_text(html: str) -> str:
+    """Plain text of an HTML answer: paragraphs and list items on lines of their own, table
+    cells between bars, code blocks as they are."""
+    if not html.strip():
+        return ""
+    parser = _PlainText()
+    parser.feed(html)
+    parser.close()
+    text = "".join(parser.parts)
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n (?=\S)", "\n", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _cut(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _short(text: str, limit: int = 60) -> str:
+    """The start of a prompt for a title: one line, cut at a word."""
+    line = " ".join(text.split())
+    if len(line) <= limit:
+        return line or "conversation"
+    cut = line[:limit].rsplit(" ", 1)[0] if " " in line[:limit] else line[:limit]
+    return cut.rstrip(" ,.;:") + "…"
 
 
 def _site(url: str) -> str:

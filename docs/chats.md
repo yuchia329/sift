@@ -76,7 +76,9 @@ A history is stored like a chat, one message per thing you did, so search, count
 | YouTube history (`youtube-history`, app YouTube) | Takeout | videos watched (sender: the channel), searches, subscriptions |
 | Google Maps history (`google-maps`) | Takeout | searches and directions, saved places, your reviews |
 | Chrome history (`google-chrome`) | Takeout | pages visited: title and site, never the address |
-| Google activity (`google-activity`) | Takeout | everything else My Activity holds: Discover, Play, Shopping, News, Lens, Gemini Apps… |
+| Google activity (`google-activity`) | Takeout | everything else My Activity holds: Discover, Play, Shopping, News, Lens… (and Gemini entries without a conversation: cleared, created) |
+
+Gemini conversations from Takeout are not a history: each becomes a chat of its own (app Google, `gemini-…`, titled "Gemini: " and its first prompt), with your prompts (and the names of files you attached; the files are not sent) and Gemini's answers, which Takeout gives as HTML and SIFT keeps as plain text (lists, tables as `| a | b`, code as it is). A prompt is cut at 8,000 characters and an answer at 16,000.
 
 Each entry starts with a tag when SIFT writes the text (`[you liked a post]`, `[you saved a place]`, `[your comment] …`); Google's own titles ("Searched for …", "Watched …", in your account's language) are kept as they are.
 
@@ -105,19 +107,19 @@ make collect-meta [SINCE=2026-01-01]    # send new and changed chats and histori
 - **A format Meta changed.** Files are recognized by their folder and file names, or, for a file whose name is new, by the words of its JSON's top-level key (`friends_v2`, `installed_apps_v2`, `ig_stories`, `posts_seen`), which Meta tends to keep when it renames a file; entries by their shape, including Meta's newer `label_values` records (one record per file or per list item, names listed in a `vec`). `CHECK=1` lists files that were not read, and known files where nothing was read, with their layout only (keys and value types). Meta's own folder and file names (lowercase words) are shown; a download's folder, a message thread's folder and any name with capitals, digits or dashes are masked. Files whose every entry was already read from another download are counted, not listed. Safe to share for fixing the reader.
 - **Only changes are sent**, as for WhatsApp (`~/Library/Application Support/SIFT/meta-state.json`, hashes only). The skip list is `meta-skip.json` next to it, SIFT ids only; unlike LINE's it is optional.
 
-## Google, YouTube, Maps and Chrome from Google Takeout
+## Google, YouTube, Maps, Chrome and Gemini from Google Takeout
 
 Google has no API for your own search history outside Europe, but Takeout has it. At takeout.google.com: deselect all, then select My Activity (**Multiple formats → JSON**: its default, HTML, cannot be read), YouTube and YouTube Music (**Multiple formats → history: JSON**; under "All YouTube data included" keep history and subscriptions and untick videos, your uploads, which can run to many GB and are not read), Maps (your places), and Chrome if you want browsing history. Then: send download link via email (the files land on the Mac, where `collect-google` looks, and no other cloud gets a copy), export once, .zip (other file types are not read), any size (a Takeout split into parts is read as one; keep older `takeout-*` .zip files out of `~/Downloads`). Takeout can also repeat the export, but each import replaces the histories sent before: with Google's auto-delete on, a later export holds less, and the older entries would go.
 
 ```
 make collect-google CHECK=1             # what Takeout holds: entries per history, files not read (layout only)
 make collect-google LIST=1              # the histories
-make collect-google SKIP=google-chrome  # never send this history
+make collect-google SKIP=google-chrome  # never send this history (SKIP=gemini: no Gemini conversations)
 make collect-google PREVIEW=1           # what would be sent
 make collect-google                     # send new and changed histories
 ```
 
-- **Where it reads.** Every `takeout-*` .zip in `~/Downloads`, or `TAKEOUT="a.zip"` (a folder is read as its `takeout-*` .zip files, or, when it holds none, as an extracted Takeout). Takeout names folders in your account's language, so files are recognized by what is in them.
+- **Where it reads.** Every `takeout-*` .zip in `~/Downloads`, or `TAKEOUT="a.zip"` (a folder is read as its `takeout-*` .zip files, or, when it holds none, as an extracted Takeout). Several exports can be read as one, for example a later My Activity export beside an earlier one with Chrome and YouTube, unzipped by Finder as `Takeout`, `Takeout 2`…: `TAKEOUT='"data/Takeout 4" "data/Takeout 7"'` (quote each folder; records in two files are counted once). Takeout's HTML is not read; `CHECK=1` says when My Activity came as HTML. Takeout names folders in your account's language, so files are recognized by what is in them.
 - **Left out:** ads Google showed you (My Activity records "From Google Ads"), where you were when you searched (location info), labeled places (home, work), full page addresses (Chrome visits keep title and site), and records that appear in two files (YouTube's history repeats My Activity's).
 - **Your name.** Your own searches are sent as "Me" (`ME="Alex"`).
 - **Only changes are sent** (`google-state.json`, hashes only; skip list `google-skip.json`).

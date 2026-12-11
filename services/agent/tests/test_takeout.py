@@ -225,6 +225,20 @@ def test_my_activity_in_html_is_reported(
     assert "Histories: none" in captured.out
 
 
+def test_my_activity_in_html_with_a_long_style_block_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Takeout's HTML now opens with ~140 KB of styles, and its entries are marked
+    # content-cell rather than outer-cell.
+    path = tmp_path / "takeout-html.zip"
+    style = "<style>" + ".mdl-cell{margin:0}" * 8000 + "</style>"
+    entry = '<div class="content-cell mdl-cell mdl-cell--6-col">Searched for x</div>'
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("Takeout/My Activity/Search/MyActivity.html", f"<html>{style}{entry}")
+    assert main(["collect-google", str(path), "--check"]) == 0
+    assert "1 My Activity files came as HTML" in capsys.readouterr().err
+
+
 def test_histories_reach_the_server(takeout: Path, tmp_path: Path) -> None:
     settings = settings_for(tmp_path)
     state = load_state(tmp_path / "state.json")
@@ -270,3 +284,120 @@ def test_cli_check_and_list(
     assert main([*base, "--list"]) == 0
     listed = capsys.readouterr().out
     assert "google-chrome" in listed and "[skipped]" in listed
+
+
+def _gemini(title: str, time: str, conversation: str, html: str | None = None, **extra: Any):
+    link = f"https://gemini.google.com/app/{conversation}"
+    entry = _activity(
+        "Gemini Apps",
+        title,
+        time,
+        details=[{"name": link, "url": link}],
+        activityControls=["Gemini Apps Activity"],
+        **extra,
+    )
+    if html is not None:
+        entry["safeHtmlItem"] = [{"html": html}]
+    return entry
+
+
+GEMINI_FILES: dict[str, Any] = {
+    "Takeout/My Activity/Gemini Apps/MyActivity.json": [
+        # Takeout lists the newest first.
+        _gemini(
+            "Prompted And for a dinner party of six?",
+            "2026-11-09T09:05:00Z",
+            "a1b2c3d4e5f60718",
+            "<p>Double it: <strong>2 kg</strong> of lamb.</p>",
+        ),
+        _gemini(
+            "Prompted How long do I roast a lamb shoulder for a slow Sunday lunch at home?",
+            "2026-11-09T09:00:00Z",
+            "a1b2c3d4e5f60718",
+            "<h3>Slow roast</h3><ul><li>160 &deg;C</li><li>4 hours</li></ul>"
+            "<table><tr><th>Weight</th><th>Time</th></tr><tr><td>1 kg</td><td>3 h</td></tr></table>"
+            "<pre><code>oven.set(160)\n  wait(4h)</code></pre>",
+        ),
+        _gemini(
+            "Prompted Summarise this lease",
+            "2026-11-10T08:00:00Z",
+            "ffee00112233aabb",
+            "<p>It runs 12 months.</p>",
+            attachedFiles=["lease draft.pdf", "floor plan.png"],
+        ),
+        _gemini("Prompted Is this broken?", "2026-11-10T08:30:00Z", "ffee00112233aabb"),
+        _activity("Gemini Apps", "Cleared your chats", "2026-11-11T08:00:00Z"),
+    ]
+}
+
+
+def test_gemini_conversations_become_chats_with_answers(tmp_path: Path) -> None:
+    path = make_takeout(tmp_path, GEMINI_FILES)
+    chats, report = read(path)
+
+    gemini = {c.title: c for c in chats.values() if c.chat_id.startswith("gemini-")}
+    assert set(gemini) == {
+        "Gemini: How long do I roast a lamb shoulder for a slow Sunday lunch…",
+        "Gemini: Summarise this lease",
+    }
+    roast = gemini["Gemini: How long do I roast a lamb shoulder for a slow Sunday lunch…"]
+    assert roast.app == "google" and not roast.history and not roast.is_group and roast.me == "Alex"
+    assert lines(roast) == [
+        ("Alex", "How long do I roast a lamb shoulder for a slow Sunday lunch at home?"),
+        (
+            "Gemini",
+            "Slow roast\n\n- 160 °C\n- 4 hours\n\n| Weight | Time\n| 1 kg | 3 h\n\n"
+            "oven.set(160)\n  wait(4h)",
+        ),
+        ("Alex", "And for a dinner party of six?"),
+        ("Gemini", "Double it: 2 kg of lamb."),
+    ]
+    assert roast.messages[1].date > roast.messages[0].date
+    lease = gemini["Gemini: Summarise this lease"]
+    assert lines(lease) == [
+        ("Alex", "Summarise this lease\n[attached: lease draft.pdf, floor plan.png]"),
+        ("Gemini", "It runs 12 months."),
+        ("Alex", "Is this broken?"),
+    ]
+    assert lines(chats["google-activity"]) == [("Alex", "Cleared your chats")]
+    assert (report.gemini_conversations, report.gemini_messages) == (2, 7)
+    assert "gemini" not in report.histories
+
+    chats, report = read(path, skip={"gemini"})
+    assert not any(c.startswith("gemini-") for c in chats) and report.gemini_conversations == 0
+
+
+def test_gemini_in_check_and_on_the_server(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = make_takeout(tmp_path, GEMINI_FILES)
+    assert main(["collect-google", str(path), "--check"]) == 0
+    out = capsys.readouterr().out
+    assert "Gemini: 2 conversations, 7 prompts and answers." in out
+    assert "lamb" not in out and "lease" not in out
+
+    settings = settings_for(tmp_path)
+    state = load_state(tmp_path / "state.json")
+    chats, _ = read(path)
+    server = Server(settings)
+    report = send(
+        plan(list(chats.values()), state),
+        state,
+        me="Alex",
+        stdin=server.stdin,
+        stdout=server.stdout,
+    )
+    server.join()
+    assert server.code == 0 and report.error is None and report.chats == 4
+    index = ChatIndex.open_readonly(settings.chat_index_path)
+    assert index is not None
+    found = run_tool(ChatTools(index), "search_chats", {"query": "lamb"})
+    assert "«lamb»" in found and "Gemini: Slow roast" in found
+
+
+def test_answer_html_becomes_plain_text() -> None:
+    from sift_agent.chats.takeout import html_text
+
+    assert html_text("<p>a &amp; b</p><script>x()</script><p>c</p>") == "a & b\n\nc"
+    assert html_text("") == ""
+    assert html_text("<ol><li>one</li><li>two <code>x</code></li></ol>") == "- one\n- two x"
