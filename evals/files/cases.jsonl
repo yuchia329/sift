@@ -1,0 +1,13 @@
+# Files eval cases for the fictional choir chat (services/agent/src/sift_agent/media/demo.py)
+# and the fictional photo library (media/photo_demo.py).
+# One JSON object per line: id, query (as the owner would ask), expect (demo keys a right
+# answer shows, any order), avoid (keys that must not be shown), optional tz.
+{"id": "carol-final-sheets", "query": "For the Saturday street caroling with the Maple Street Carolers, which five songs are we singing? Show me the music sheets we decided on.", "expect": ["silent-night-v2", "joy-to-the-world-v2", "o-come-all-ye-faithful-v2", "hark-the-herald-angels-sing-v2", "deck-the-halls-v2"], "avoid": ["silent-night-v1", "joy-to-the-world-v1", "o-come-all-ye-faithful-v1", "hark-the-herald-angels-sing-v1", "deck-the-halls-v1", "silent-night-v3"]}
+{"id": "carol-one-song", "query": "Show me the Silent Night sheet the carol group is singing from on Saturday", "expect": ["silent-night-v2"], "avoid": ["silent-night-v1", "silent-night-v3"]}
+{"id": "carol-rejected-version", "query": "Priya suggested a fancier Silent Night in the carolers chat. Can you show me that one?", "expect": ["silent-night-v3"], "avoid": ["silent-night-v1", "silent-night-v2"]}
+{"id": "carol-first-draft", "query": "Show me the sheets Mei first posted for the caroling, before anything was changed", "expect": ["silent-night-v1", "joy-to-the-world-v1", "o-come-all-ye-faithful-v1", "hark-the-herald-angels-sing-v1", "deck-the-halls-v1"], "avoid": ["silent-night-v2", "joy-to-the-world-v2", "o-come-all-ye-faithful-v2", "hark-the-herald-angels-sing-v2", "deck-the-halls-v2", "silent-night-v3"]}
+{"id": "photo-kyoto-trip", "query": "Show me the photos from my Kyoto trip", "expect": ["kyoto-temple", "kyoto-street"], "avoid": ["osaka-castle"]}
+{"id": "photo-person", "query": "Show me photos of Mina", "expect": ["mina-hike", "mina-dinner", "birthday-video"], "avoid": ["kyoto-temple", "kyoto-street"]}
+{"id": "photo-receipt", "query": "I need the receipt from that ramen place in October for my expenses. Show it to me.", "expect": ["ramen-receipt"], "avoid": ["coffee-receipt"]}
+{"id": "photo-licence", "query": "I'm filling in a form and need my driver's license. Can you find the photo of it?", "expect": ["licence"], "avoid": []}
+{"id": "photo-birthday-video", "query": "Show me the video where everyone sings happy birthday to Jun", "expect": ["birthday-video"], "avoid": ["mina-dinner"]}
