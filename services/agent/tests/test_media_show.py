@@ -29,6 +29,7 @@ from sift_agent.media.derive import LARGE_PDF_PAGES, LARGE_PX, PREVIEW_PX, deriv
 from sift_agent.media.index import MediaHit, MediaIndex, MediaRef, large_name
 from sift_agent.media.library import MediaLibrary
 from sift_agent.media.objects import LocalObjectStore, ObjectStoreError
+from sift_agent.media.photo_demo import load_demo_photos
 from sift_agent.media.tools import ALLOWED_TOOLS, MAX_SHOWN, MediaTools, media_payload
 from sift_agent.runner.fake import FakeRunner
 from sift_agent.store import TurnRecords
@@ -43,7 +44,7 @@ T0 = datetime(2026, 12, 1, 20, 15, tzinfo=UTC)
 TZ = "America/Los_Angeles"
 EVENT_FIELDS = {
     "id", "kind", "date", "sender", "name", "caption", "where", "title", "width", "height",
-    "pages", "preview",
+    "pages", "preview", "cloud_id", "place", "duration",
 }  # fmt: skip
 
 
@@ -281,6 +282,7 @@ async def test_show_media_reports_each_file_once_in_order(library: MediaLibrary)
         "id": f"m{first.media_id}", "kind": "image", "date": "2026-12-01T20:15:00.000Z",
         "sender": "Mei Chen", "name": "IMG_1.jpg", "caption": "v2, lower", "where": "chat",
         "title": "Choir", "width": 2400, "height": 1800, "pages": None, "preview": True,
+        "cloud_id": None, "place": None, "duration": None,
     }  # fmt: skip
     assert len(sha) == 64 and library.index.images(sha256=sha) is not None
 
@@ -554,3 +556,38 @@ def test_the_files_eval_tools_check_passes_and_scores_answers(tmp_path: Path) ->
     with pytest.raises(ValueError, match="unknown keys"):
         evals.load_cases(['{"id": "x", "query": "q", "expect": ["nope"]}'])
     assert len(demo_files()) == 11 and media_payload  # the demo stays the size the cases expect
+
+
+@pytest.mark.anyio
+async def test_the_photo_library_is_a_place_and_its_photos_survive_a_reload(
+    tmp_path: Path,
+) -> None:
+    settings = make_settings(tmp_path)
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    previews, large = settings.media_previews_dir, settings.media_large_dir
+    load_demo_media(settings.chat_index_path, settings.media_index_path, previews, large)
+    library = MediaLibrary(
+        MediaIndex.open(settings.media_index_path), previews=previews, large=large
+    )
+    try:
+        load_demo_photos(library)
+    finally:
+        library.index.close()
+    app = create_app(settings, runner=FakeRunner(words_per_second=5000))
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://sift.test", headers=AUTH
+        ) as client:
+            places = await client.get("/v1/places")
+            assert places.status_code == 200, places.text
+            assert "photos" in {p["kind"] for p in places.json()["places"]}
+
+            cid = new_id()
+            _, events = await run_turn(client, cid, "!show kyoto")
+            streamed = [e.data for e in events if e.event == "media"]
+            assert streamed and all(m["where"] == "photos" and m["cloud_id"] for m in streamed)
+            detail = await client.get(f"/v1/conversations/{cid}")
+            assert detail.status_code == 200
+            reply = detail.json()["messages"][1]
+            assert [m["id"] for m in reply["media"]] == [m["id"] for m in streamed]
+            assert all(m["cloud_id"] and m["where"] == "photos" for m in reply["media"])

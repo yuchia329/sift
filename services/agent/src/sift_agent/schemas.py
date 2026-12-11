@@ -171,20 +171,26 @@ class MediaOut(BaseModel):
     sender: str | None = None
     name: str | None = None
     caption: str | None = None
-    where: Literal["chat", "email"]
+    where: Literal["chat", "email", "photos"]
     title: str | None = None
     width: int | None = None
     height: int | None = None
     pages: int | None = None
     preview: bool
+    # A photo or video of the owner's library: its iCloud id (the iPhone opens the same item
+    # from its own library), Photos' place, and a video's length in seconds.
+    cloud_id: str | None = None
+    place: str | None = None
+    duration: float | None = None
 
 
 class PlaceOut(BaseModel):
-    """A place to search: one mailbox (`mail:gmail`) or one chat app (`chat:line`).
-    `items`: emails, or chat messages; `detail`: the mailbox's address, or "12 chats"."""
+    """A place to search: one mailbox (`mail:gmail`), one chat app (`chat:line`) or the photo
+    library (`photos:icloud`). `items`: emails, chat messages, or photos and videos; `detail`:
+    the mailbox's address, "12 chats", or "31,881 photos and videos"."""
 
     id: str
-    kind: Literal["mail", "chat"]
+    kind: Literal["mail", "chat", "photos"]
     name: str
     detail: str | None = None
     items: int
@@ -198,7 +204,7 @@ class PlaceRefOut(BaseModel):
     """A place a user message was limited to."""
 
     id: str
-    kind: Literal["mail", "chat"]
+    kind: Literal["mail", "chat", "photos"]
     name: str
 
 

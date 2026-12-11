@@ -591,6 +591,9 @@ def media_payload(hit: MediaHit, meta: PhotoMeta | None = None) -> dict[str, Any
         "height": hit.height,
         "pages": hit.pages,
         "preview": hit.preview is not None,
+        "cloud_id": None,
+        "place": None,
+        "duration": None,
     }
     if meta is not None:
         entry["cloud_id"] = meta.cloud_id

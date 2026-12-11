@@ -197,7 +197,7 @@ def test_show_media_gives_the_app_the_cloud_id(stored: SyncSettings) -> None:
     assert shown[0]["where"] == "photos" and shown[0]["cloud_id"] == f"{UUID_A}:001:AcmEhash"
     assert shown[0]["place"] == "Shibuya, Tokyo, Japan"
     plain = media_payload(index.search(MediaQuery(source="photos")).hits[0])
-    assert "cloud_id" not in plain  # only with the photo's details
+    assert plain["cloud_id"] is None  # only a library photo has one
 
 
 def test_new_details_keep_the_image(stored: SyncSettings) -> None:

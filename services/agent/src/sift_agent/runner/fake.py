@@ -288,7 +288,7 @@ class FakeRunner:
                 args["query"] = query
             sink.on_status("tool", req.toolkit.describe(search, args))
             found = await req.toolkit.call(search, args, req.client_tz)
-            ids = re.findall(r'<file id="(m\d+)"', found)[:SHOW_LIMIT]
+            ids = re.findall(r'<(?:file|photo) id="(m\d+)"', found)[:SHOW_LIMIT]
             if not ids:
                 reply = f"No file matches “{query}”."
             else:
