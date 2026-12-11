@@ -1,0 +1,12 @@
+# Runs sift-backup.service once a night (server time). Persistent: a run missed while the
+# server was off happens at the next boot. Installed and enabled by infra/deploy.sh.
+[Unit]
+Description=SIFT chat database backup, nightly
+
+[Timer]
+OnCalendar=*-*-* 03:40:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

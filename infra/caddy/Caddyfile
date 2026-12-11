@@ -1,0 +1,35 @@
+# SIFT reverse proxy. Installed to /etc/caddy/Caddyfile by infra/deploy.sh.
+# SIFT_DOMAIN and SIFT_ACME_EMAIL come from /etc/systemd/system/caddy.service.d/sift.conf
+# (written by infra/bootstrap.sh).
+{
+	email {$SIFT_ACME_EMAIL}
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$SIFT_DOMAIN} {
+	request_body {
+		max_size 256KB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Only the API is exposed. No `encode` directive: compression would buffer the SSE stream.
+	@api path /healthz /v1/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8484 {
+			# Caddy already flushes text/event-stream immediately; this makes it explicit.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

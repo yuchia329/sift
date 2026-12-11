@@ -1,0 +1,47 @@
+# Nightly copy of the chat database (/var/lib/sift/sift.db) into /var/lib/sift/backups,
+# made with SQLite's online backup (safe while the service runs), integrity-checked, and
+# pruned to the newest 14. The mail index is not backed up: a sync rebuilds it.
+# These copies sit on the same disk: they protect against mistakes and corruption, not
+# against losing the volume (use EBS snapshots for that). Run now with `make backup`.
+[Unit]
+Description=SIFT chat database backup
+
+[Service]
+Type=oneshot
+User=sift
+Group=sift
+WorkingDirectory=/var/lib/sift
+Environment=SIFT_DATA_DIR=/var/lib/sift
+Environment=HOME=/var/lib/sift
+ExecStart=/opt/sift/venv/bin/python -m sift_agent backup --keep 14
+TimeoutStartSec=15min
+Nice=10
+IOSchedulingClass=idle
+
+# Hardening, as in sift.service, plus no network at all.
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/sift
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+InaccessiblePaths=-/var/lib/sift-sync -/var/lib/sift-mail
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=25%
+TasksMax=16

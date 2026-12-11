@@ -1,0 +1,59 @@
+# SIFT mail sync: pulls new email from the connected mailboxes into
+# /var/lib/sift-mail/index.db. Runs as its own user, sift-sync: the web service (user
+# sift) can neither read the saved sign-ins nor look into this process.
+# Never calls an LLM. Started every 10 minutes by sift-sync.timer; run it now with `make sync`.
+# Installed to /etc/systemd/system/ by infra/deploy.sh.
+[Unit]
+Description=SIFT mail sync (no LLM)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=sift-sync
+Group=sift-sync
+# The group that shares /var/lib/sift-mail (the index) with the web service.
+SupplementaryGroups=sift-mail
+WorkingDirectory=/var/lib/sift-sync
+# root:root 0600, created by deploy.sh: SIFT_SECRETS_KEY (decrypts the saved mailbox
+# sign-ins) and the OAuth client ids. Only this unit and `make connect-*` load it; the
+# web service (sift.service) never does.
+EnvironmentFile=/etc/sift/sync.env
+Environment=SIFT_DATA_DIR=/var/lib/sift-sync
+Environment=SIFT_MAIL_DIR=/var/lib/sift-mail
+Environment=HOME=/var/lib/sift-sync
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/sift/venv/bin/python -m sift_agent sync
+# The job stops itself after SIFT_SYNC_MAX_SECONDS (default 25 minutes) and continues on
+# the next run; this is only the hard limit.
+TimeoutStartSec=35min
+Nice=10
+IOSchedulingClass=idle
+
+# Hardening, as in sift.service. Check the score with: systemd-analyze security sift-sync
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/sift-sync /var/lib/sift-mail
+# The chat history and the Claude sign-in: nothing the sync job needs.
+InaccessiblePaths=-/var/lib/sift -/etc/sift/sift.env
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=40%
+TasksMax=64

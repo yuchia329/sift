@@ -1,0 +1,88 @@
+# SIFT behind the server's k3s Traefik (SIFT_PROXY=k3s). Applied by infra/deploy.sh, which
+# fills in __SIFT_DOMAIN__ and __SIFT_NODE_IP__. Everything lives in the `sift` namespace;
+# no other app's routes or Traefik's own settings are touched.
+#
+# SIFT itself runs on the host under systemd (not in a pod) and listens on the node's
+# private address, port 8484, which the security group keeps closed to the internet.
+# The Service has no selector: its one endpoint is that host address.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sift
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sift
+  namespace: sift
+spec:
+  ports:
+    - name: http
+      port: 8484
+      targetPort: 8484
+      protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: sift-host
+  namespace: sift
+  labels:
+    kubernetes.io/service-name: sift
+    endpointslice.kubernetes.io/managed-by: sift-deploy
+addressType: IPv4
+ports:
+  - name: http
+    port: 8484
+    protocol: TCP
+endpoints:
+  - addresses: ["__SIFT_NODE_IP__"]
+    conditions:
+      ready: true
+---
+# The headers Caddy would add. No compression and no buffering middleware: either would
+# hold back the SSE stream (Traefik flushes text/event-stream immediately on its own).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: headers
+  namespace: sift
+spec:
+  headers:
+    stsSeconds: 31536000
+    contentTypeNosniff: true
+    referrerPolicy: no-referrer
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sift
+  namespace: sift
+  annotations:
+    # HTTPS entry point only: if Cloudflare reached the server over plain HTTP ("Flexible"
+    # SSL), the token and replies would cross the internet unencrypted. Then this route does
+    # not match and SIFT answers 404 until the zone uses "Full" or "Full (strict)".
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: sift-headers@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: __SIFT_DOMAIN__
+      http:
+        # Only the API, like the Caddyfile: every other path is Traefik's 404.
+        paths:
+          - path: /healthz
+            pathType: Exact
+            backend:
+              service:
+                name: sift
+                port:
+                  number: 8484
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: sift
+                port:
+                  number: 8484

@@ -1,0 +1,69 @@
+# SIFT backend. Installed to /etc/systemd/system/sift.service by infra/deploy.sh.
+[Unit]
+Description=SIFT agent backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=sift
+Group=sift
+SupplementaryGroups=sift-mail
+WorkingDirectory=/var/lib/sift
+# Secrets (root:root 0600): SIFT_API_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, optional SIFT_* settings.
+EnvironmentFile=/etc/sift/sift.env
+# Written by deploy.sh: SIFT_REVISION=<git sha>
+EnvironmentFile=-/opt/sift/revision.env
+Environment=SIFT_DATA_DIR=/var/lib/sift
+# The mail index, written by sift-sync (another user) and shared through the sift-mail group.
+Environment=SIFT_MAIL_DIR=/var/lib/sift-mail
+Environment=HOME=/var/lib/sift
+Environment=XDG_CONFIG_HOME=/var/lib/sift/.config
+Environment=XDG_CACHE_HOME=/var/lib/sift/.cache
+Environment=XDG_DATA_HOME=/var/lib/sift/.local/share
+Environment=XDG_STATE_HOME=/var/lib/sift/.local/state
+Environment=PYTHONUNBUFFERED=1
+# Loopback behind Caddy. Behind k3s Traefik (SIFT_PROXY=k3s), deploy.sh sets the node's
+# private address in sift.service.d/listen.conf so Traefik's pod can reach it.
+Environment=SIFT_LISTEN_HOST=127.0.0.1
+ExecStart=/opt/sift/venv/bin/python -m sift_agent serve --host ${SIFT_LISTEN_HOST} --port 8484
+
+Restart=on-failure
+RestartSec=5
+# 78 = configuration error (for example a forbidden ANTHROPIC_* variable): do not restart-loop.
+RestartPreventExitStatus=78
+KillMode=mixed
+TimeoutStopSec=45
+
+# Hardening. Check the score with: systemd-analyze security sift
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/sift /var/lib/sift-mail
+# The saved mailbox sign-ins (encrypted) and the sync lock: only sift-sync uses them.
+InaccessiblePaths=-/var/lib/sift-sync -/etc/sift/sync.env
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Not set on purpose: MemoryDenyWriteExecute (the claude CLI's JavaScript engine JIT-compiles).
+MemoryMax=70%
+TasksMax=512
+LimitNOFILE=8192
+
+[Install]
+WantedBy=multi-user.target
