@@ -172,7 +172,7 @@ _CATEGORIES: tuple[_Category, ...] = (
         "[your post]",
         False,
         lambda d, f: (
-            _OWN_POSTS.fullmatch(f) is not None
+            (_OWN_POSTS.fullmatch(f) is not None and not any("insights" in x for x in d))
             or f.startswith(("your_posts", "threads_and_replies"))
             or "album" in d
         ),
@@ -212,6 +212,81 @@ _CATEGORIES: tuple[_Category, ...] = (
         True,
         lambda d, f: False,
         keys=("installed_apps",),
+    ),
+    # People: who follows the owner, friend requests, close friends, profiles they visited
+    _Category(
+        "followers",
+        "[follows you]",
+        True,
+        lambda d, f: f.startswith("followers") and not f.startswith("followers_and_following"),
+        keys=("followers",),
+    ),
+    _Category(
+        "friend requests sent",
+        "[you sent a friend request]",
+        True,
+        _name_starts("sent_friend_requests"),
+        keys=("sent_requests",),
+    ),
+    _Category(
+        "friend requests received",
+        "[sent you a friend request]",
+        True,
+        _name_starts("received_friend_requests"),
+        keys=("received_requests",),
+    ),
+    _Category("close friends", "[on your close friends list]", True, _name_starts("close_friends")),
+    _Category("profiles visited", "[you visited a profile]", True, _name_starts("profile_visits")),
+    # Stories the owner watched or answered (polls, quizzes, questions, sliders)
+    _Category("stories viewed", "[you viewed a story]", True, _name_starts("stories_viewed")),
+    _Category(
+        "story answers",
+        "[you answered a story]",
+        True,
+        lambda d, f: (
+            "story_interactions" in d
+            and f.startswith(("polls", "quizzes", "questions", "emoji_sliders"))
+        ),
+    ),
+    # Places, events and groups
+    _Category(
+        "tagged places", "[you were tagged at a place]", False, _name_starts("places_you_have")
+    ),
+    _Category(
+        "cities", "[a city you checked into]", False, _name_starts("cities_you"), undated=True
+    ),
+    _Category("event links", "[an event]", False, _name_starts("your_event_invitation_links")),
+    _Category(
+        "groups and events visited",
+        "[you visited a group or event]",
+        True,
+        _name_starts("groups_and_events_you"),
+    ),
+    # Facebook Marketplace and shops
+    _Category(
+        "items viewed",
+        "[you looked at an item for sale]",
+        False,
+        lambda d, f: f.startswith(("items_viewed", "your_marketplace_listing_history")),
+    ),
+    _Category(
+        "items reacted",
+        "[you reacted to an item for sale]",
+        False,
+        _name_starts("items_reacted"),
+        undated=True,
+    ),
+    _Category(
+        "seller chats",
+        "[you messaged a seller]",
+        True,
+        _name_starts("conversations_you_had_as_a_buyer"),
+    ),
+    _Category(
+        "saved collections",
+        "[your saved collection]",
+        False,
+        lambda d, f: f == "collections.json" and "saved_items_and_collections" in d,
     ),
     _Category("groups", "[you joined a group]", False, lambda d, f: "group_membership" in f),
     _Category("events", "[you answered an event]", False, lambda d, f: "event_responses" in f),
@@ -834,8 +909,9 @@ def _split_names(record: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _stamp(value: Any, depth: int = 0) -> float | None:
-    """Seconds since 1970: the record's own time, or the first one found inside it."""
-    if depth > 5:
+    """Seconds since 1970: the record's own time, or the first one found inside it (an
+    event's start sits six levels down: label_values, its group, the group's fields)."""
+    if depth > 8:
         return None
     if isinstance(value, dict):
         for key in (
@@ -860,24 +936,75 @@ def _stamp(value: Any, depth: int = 0) -> float | None:
     return None
 
 
-_ACCOUNT_LABELS = {"username", "owner", "author", "media owner", "account", "name", "page"}
+_ACCOUNT_LABELS = {
+    "username",
+    "owner",
+    "author",
+    "media owner",
+    "account",
+    "name",
+    "page",
+    "名稱",  # Facebook in Chinese: "name"
+    "名称",
+    "用戶名稱",
+}
+# A group of fields about the account a record is about ({"title": "Owner", "dict": […]}).
+_OWNER_TITLES = {"owner", "author", "seller", "賣家", "卖家"}
+# Fields that say nothing worth keeping (a poll's colors and font sizes, a link's validity).
+_NOISE_LABEL = re.compile(
+    r"(?i)(?:font size|colou?r|^type|^anonymous poll|仍然有效的連結|已看過|已允許通話)$"
+)
 
 
 def _author(entry: dict[str, Any]) -> str:
     """The account, page or person a like, save or follow is about."""
+    titled = _titled_account(entry)
+    if titled:
+        return titled
     title = entry.get("title")
     if isinstance(title, str) and title.strip():
         return title.strip()
     for item in entry.get("string_list_data") or []:
         if isinstance(item, dict) and isinstance(item.get("value"), str) and item["value"].strip():
             return item["value"].strip()
-    for label, value in _labelled(entry):
-        if label.lower() in _ACCOUNT_LABELS and not _is_url(value):
+    labelled = [(label.lower(), value) for label, value in _labelled(entry)]
+    for label, value in sorted(labelled, key=lambda pair: pair[0] != "username"):
+        if label in _ACCOUNT_LABELS and value.strip() and not _is_url(value):
             return value.strip()
     name = entry.get("name")
     if isinstance(name, str) and name.strip():
         return name.strip()
     return next(filter(None, map(_threads_account, _hrefs(entry))), "")
+
+
+def _titled_account(entry: dict[str, Any]) -> str:
+    """The username (else the name) in a record's "Owner" or "Seller" group of fields, at
+    any depth: a story's owner (inside its "Media" group for a quiz), a Marketplace item's
+    seller."""
+    for group in _owner_groups(entry.get("label_values"), 0):
+        pairs = [
+            (label.lower(), value.strip())
+            for label, value in _labelled({"label_values": [group]})
+            if value.strip() and not _is_url(value)
+        ]
+        for wanted in ("username", "name", "名稱", "名称"):
+            for label, value in pairs:
+                if label == wanted:
+                    return value
+    return ""
+
+
+def _owner_groups(items: Any, depth: int) -> Iterator[dict[str, Any]]:
+    if depth > 4 or not isinstance(items, list):
+        return
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = item.get("title")
+        if isinstance(title, str) and title.strip().lower() in _OWNER_TITLES:
+            yield item
+        else:
+            yield from _owner_groups(item.get("dict"), depth + 1)
 
 
 def _threads_account(href: str) -> str:
@@ -914,7 +1041,7 @@ def _labelled(value: Any, depth: int = 0) -> Iterator[tuple[str, str]]:
         for nested in ("dict", "vec"):
             for inner in item.get(nested) or []:
                 if isinstance(inner, dict):
-                    if "label" in inner or "value" in inner:
+                    if any(k in inner for k in ("label", "value", "dict", "vec")):
                         yield from _labelled({"label_values": [inner]}, depth + 1)
                     else:
                         yield from _labelled(inner, depth + 1)
@@ -988,7 +1115,7 @@ def _entry_text(entry: dict[str, Any], tag: str, *, author: str, owner: str, abo
                 seen.add(caption.strip())
     for label, value in _labelled(entry):
         value = " ".join(value.split())
-        if value in seen or _is_url(value):
+        if value in seen or _is_url(value) or _NOISE_LABEL.search(label.strip()):
             continue
         seen.add(value)
         pairs.append((label, value))

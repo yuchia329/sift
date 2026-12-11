@@ -135,6 +135,9 @@ def _instagram_files() -> dict[str, Any]:
         "connections/followers_and_following/followers_1.json": [
             {"title": "", "string_list_data": [{"value": "a.follower", "timestamp": T}]}
         ],
+        "connections/followers_and_following/recent_follow_requests.json": [
+            {"timestamp": T, "label_values": [{"label": "Username", "value": "a.stranger"}]}
+        ],
         f"{IG}/comments/post_comments_1.json": [
             {
                 "string_map_data": {
@@ -490,7 +493,7 @@ def test_activity_becomes_one_history_per_app(downloads: list[Path]) -> None:
     assert len(instagram.files) == 1 and instagram.files[0].date == datetime.fromtimestamp(
         T - 400, UTC
     )
-    assert all("a.follower" not in m.sender for m in instagram.messages)  # followers: not read
+    assert ("a.follower", "[follows you]") in lines
     assert all("alex@example.com" not in m.text for c in chats.values() for m in c.messages)
 
     facebook = chats["facebook-activity"]
@@ -597,7 +600,7 @@ def test_downloads_unpacked_side_by_side_are_read_apart(unpacked: Path) -> None:
     assert ("songwriting.tips", saved) in lines
     assert ("justinguitar", "[you follow]") in lines
     assert ("lofi.beats", "[you reposted]") in lines
-    assert all("a.fan" not in sender for sender, _ in lines)  # followers: not read
+    assert lines.count(("a.fan", "[follows you]")) == 1
     assert report.categories[("threads", "posts")] == 2
 
 
@@ -690,6 +693,232 @@ def test_newer_layouts_and_files_known_by_their_keys(tmp_path: Path) -> None:
     assert report.empty == [] and report.repeated_files == 0
 
 
+def _lv(label: str, value: str) -> dict[str, str]:
+    return {"label": meta(label), "value": meta(value)}
+
+
+def _group(title: str, *fields: dict[str, Any]) -> dict[str, Any]:
+    """A titled group of fields, as Meta nests them: {"title": …, "dict": [{"dict": […]}]}."""
+    return {"title": meta(title), "dict": [{"title": "", "dict": list(fields)}]}
+
+
+def _people_and_places_files() -> tuple[dict[str, Any], dict[str, Any]]:
+    """Instagram's and Facebook's (in Chinese, as the owner's account writes it) files about
+    people, stories, places, events and Marketplace, in Meta's 2025 layouts."""
+    owner = _group(
+        "Owner",
+        _lv("URL", "https://www.instagram.com/hiking.club"),
+        _lv("Name", "Hiking Club"),
+        _lv("Username", "hiking.club"),
+    )
+    hashtags = _group("Hashtags", _lv("Name", "#trail"))
+    instagram = {
+        f"{IG}/story_interactions/stories_viewed.json": [
+            {
+                "timestamp": T - 10,
+                "media": [],
+                "label_values": [
+                    _lv("Caption", "Sunrise at the ridge"),
+                    hashtags,
+                    owner,
+                ],
+            }
+        ],
+        f"{IG}/story_interactions/polls.json": [
+            {
+                "timestamp": T - 9,
+                "media": [],
+                "label_values": [
+                    _lv("Question", "Which trail next?"),
+                    _lv("Option 1", "North ridge"),
+                    _lv("Option 1 font size", "18"),
+                    _lv("Color", "#ffffff"),
+                    _lv("Anonymous poll", "false"),
+                    owner,
+                ],
+            }
+        ],
+        f"{IG}/story_interactions/quizzes.json": [
+            {
+                "timestamp": T - 8,
+                "media": [],
+                "label_values": [
+                    _lv("Question", "Highest peak in Taiwan?"),
+                    {"title": "Media", "dict": [{"title": "", "dict": [hashtags, owner]}]},
+                ],
+            }
+        ],
+        "connections/followers_and_following/close_friends.json": {
+            "timestamp": T - 7,
+            "media": [],
+            "label_values": [
+                _lv("URL", "https://www.instagram.com/amyw"),
+                _lv("Name", "Amy W"),
+                _lv("Username", "amyw"),
+            ],
+        },
+        "logged_information/past_instagram_insights/reels.json": {
+            "organic_insights_reels": [
+                {
+                    "title": "",
+                    "string_map_data": {
+                        "Caption": {"value": "my reel", "timestamp": T - 6},
+                        "Instagram Plays": {"value": "120", "timestamp": T - 6},
+                    },
+                }
+            ]
+        },
+    }
+    seller = _group("賣家", _lv("名稱", "Chen Bikes"))
+    facebook = {
+        "connections/friends/sent_friend_requests.json": {
+            "sent_requests_v2": [{"name": meta("Bob Smith"), "timestamp": T - 20}]
+        },
+        "connections/friends/received_friend_requests.json": {
+            "received_requests_v2": [{"name": meta("林小美"), "timestamp": T - 19}]
+        },
+        "logged_information/interactions/profile_visits.json": [
+            {"timestamp": T - 18, "media": [], "label_values": [_lv("名稱", "Bob Smith")]}
+        ],
+        "logged_information/interactions/groups_and_events_you've_visited.json": [
+            {"timestamp": T - 17, "media": [], "label_values": [_lv("名稱", "台北爵士樂社")]}
+        ],
+        f"{FB}/events/your_event_invitation_links.json": [
+            {
+                "media": [],
+                "label_values": [
+                    _lv("仍然有效的連結", "是"),
+                    {
+                        "title": meta("事件"),
+                        "dict": [
+                            {
+                                "title": "",
+                                "dict": [
+                                    _lv("名稱", "Jazz night"),
+                                    {"label": meta("開始時間"), "timestamp_value": T - 16},
+                                    _lv("網址", "https://www.facebook.com/events/1/"),
+                                ],
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+        f"{FB}/posts/places_you_have_been_tagged_in.json": [
+            {
+                "media": [],
+                "label_values": [
+                    {"label": meta("造訪時間"), "timestamp_value": T - 15},
+                    _group("地標", _lv("名稱", "象山")),
+                ],
+            }
+        ],
+        f"{FB}/your_places/cities_you_have_checked_into.json": {
+            "media": [],
+            "label_values": [{"label": meta("城市"), "vec": [{"value": meta("台北")}]}],
+        },
+        "logged_information/interactions/items_viewed.json": [
+            {
+                "timestamp": T - 14,
+                "media": [],
+                "label_values": [_lv("標題", "Road bike"), _lv("價格", "NT$8,000"), seller],
+            }
+        ],
+        f"{FB}/facebook_marketplace/conversations_you_had_as_a_buyer.json": [
+            {
+                "timestamp": T - 13,
+                "media": [],
+                "label_values": [
+                    _lv("商品標題", "Road bike"),
+                    _lv("買家已允許通話", "否"),
+                    _group("買家", _lv("名稱", "Alex Chen")),
+                    seller,
+                ],
+            }
+        ],
+        f"{FB}/saved_items_and_collections/collections.json": [
+            {
+                "timestamp": T - 12,
+                "media": [],
+                "label_values": [
+                    _lv("標題", "Trips"),
+                    {
+                        "title": meta("儲存次數"),
+                        "dict": [
+                            {
+                                "title": "",
+                                "dict": [_lv("已看過", "否"), _lv("標題", "Alishan sunrise")],
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+        f"{FB}/posts/your_posts__check_ins__photos_and_videos_1.json": [
+            {"timestamp": T - 11, "data": [{"post": meta("Back from the mountains")}]}
+        ],
+        "personal_information/profile_information/profile_information.json": {
+            "profile_v2": {"name": {"full_name": meta("Alex Chen")}}
+        },
+    }
+    return instagram, facebook
+
+
+def test_people_stories_places_and_marketplace(tmp_path: Path) -> None:
+    instagram_files, facebook_files = _people_and_places_files()
+    parts = []
+    for folder, files in (
+        ("instagram-alexchen-2026-12-09-Ab1", instagram_files),
+        ("facebook-alexchen-2026-12-09-Cd2", facebook_files),
+    ):
+        root = tmp_path / folder
+        for name, data in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(json.dumps(data))
+        parts.append(root)
+    with Archive.open(parts, zip_prefixes=ZIP_PREFIXES) as archive:
+        download = MetaDownload(archive)
+        chats = by_id(download.read())
+    report = download.report
+
+    instagram = {(m.sender, m.text) for m in chats["instagram-activity"].messages}
+    # The story's owner, not the hashtag before it; poll colors and font sizes left out
+    viewed = "[you viewed a story] Caption: Sunrise at the ridge · Name: #trail · Name: Hiking Club"
+    assert ("hiking.club", viewed) in instagram
+    assert (
+        "hiking.club",
+        "[you answered a story] Question: Which trail next? · Option 1: North ridge · "
+        "Name: Hiking Club",
+    ) in instagram
+    quiz = next(t for s, t in instagram if "Highest peak" in t)
+    assert ("hiking.club", quiz) in instagram  # the owner inside the quiz's Media group
+    assert ("amyw", "[on your close friends list] Amy W") in instagram
+    assert all("my reel" not in t for _, t in instagram)  # reach numbers, not a post
+    assert report.categories[("instagram", "posts")] == 0
+
+    facebook = {(m.sender, m.text) for m in chats["facebook-activity"].messages}
+    assert ("Bob Smith", "[you sent a friend request]") in facebook
+    assert ("林小美", "[sent you a friend request]") in facebook
+    assert ("Bob Smith", "[you visited a profile]") in facebook
+    assert ("台北爵士樂社", "[you visited a group or event]") in facebook
+    assert ("Alex Chen", "[an event] Jazz night") in facebook  # "link still valid" left out
+    assert ("Alex Chen", "[you were tagged at a place] 象山") in facebook
+    assert ("Alex Chen", "[a city you checked into] 台北") in facebook
+    assert (
+        "Alex Chen",
+        "[you looked at an item for sale] 標題: Road bike · 價格: NT$8,000 · 名稱: Chen Bikes",
+    ) in facebook
+    assert ("Chen Bikes", "[you messaged a seller] Road bike") in facebook
+    assert ("Alex Chen", "[your saved collection] 標題: Trips · 標題: Alishan sunrise") in facebook
+    event = next(m for m in chats["facebook-activity"].messages if "Jazz night" in m.text)
+    assert event.date == datetime.fromtimestamp(T - 16, UTC)  # the event's start
+    assert sorted(path for path, _ in report.unread) == [
+        "logged_information/past_instagram_insights/reels.json",  # reach numbers
+        "personal_information/profile_information/profile_information.json",  # names only
+    ]
+    assert report.empty == []
+
+
 @pytest.mark.parametrize(
     ("url", "kept"),
     [
@@ -745,7 +974,7 @@ def test_cli_check_of_downloads_side_by_side(
     assert "1 Instagram part(s), 1 Facebook part(s), 1 Threads part(s)" in out
     assert "Not read: 1 folder(s) beside the downloads" in out
     assert "Threads activity: " in out and "reposts 1" in out
-    assert "threads/followers.json" in out  # Meta's own names stay readable
+    assert "Threads activity: " in out and "followers 1" in out
     assert "Read already from another download (kept once): 1 file(s)." in out
     assert "Known files with nothing read" not in out
     for private in ("Amy", "alexchen", "song", "guitar.daily", "a.fan", "notes"):
@@ -833,9 +1062,10 @@ def test_cli_check_shows_no_content(
     assert "your_instagram_activity/mystery/new_feature.json" in out  # Meta's own words
     shares = "Posts shared in instagram chats: 1; 1 with their caption or text, 1 with a link"
     assert shares in out
-    assert "connections/followers_and_following/followers_N.json" in out
+    assert "connections/followers_and_following/recent_follow_requests.json" in out
     assert '"brand_new"' in out and "str" in out
-    for private in ("Amy", "amyw", "拉麵", "fingerstyle", "ukulele", "hidden words", "alexchen"):
+    private_words = ("Amy", "amyw", "拉麵", "fingerstyle", "ukulele", "hidden words", "alexchen")
+    for private in (*private_words, "a.stranger", "a.follower"):
         assert private not in out
 
 
