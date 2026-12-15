@@ -154,6 +154,7 @@ def import_bundle(settings: Any, src: IO[bytes], out: IO[bytes]) -> int:
                 "store": store,
                 "max_bytes": max_bytes,
                 "photos": True,
+                "photo_list_parts": True,
             },
         )
         while True:
@@ -255,7 +256,7 @@ def import_bundle(settings: Any, src: IO[bytes], out: IO[bytes]) -> int:
         finally:
             library.index.close()
             chats.close()
-    photo_counts = {f"photo_{k}": v for k, v in vars(photo_stats).items() if v}
+    photo_counts = {f"photo_{k}": v for k, v in photo_stats.counts().items() if v}
     logger.info(
         "chat bundle imported", extra=log_fields(removed_files=removed, **stats, **photo_counts)
     )

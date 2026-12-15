@@ -247,6 +247,30 @@ def test_the_photo_list_forgets_deleted_photos_but_not_too_many(stored: SyncSett
     assert index.search(MediaQuery(source="photos")).total == 1
 
 
+def test_the_photo_list_can_come_in_parts(stored: SyncSettings) -> None:
+    index, _ = tools_for(stored)
+    answers = run(
+        stored,
+        ({"t": "photos", "refs": [UUID_A], "more": True}, ()),
+        ({"t": "photos", "refs": [UUID_B], "more": True}, ()),
+        ({"t": "photos", "refs": [UUID_V]}, ()),
+    )
+    assert answers[1:4] == [
+        {"t": "ok", "listed": 1},
+        {"t": "ok", "listed": 2},
+        {"t": "ok", "photos": 3, "forgotten": 0},
+    ]
+    assert answers[0]["photo_list_parts"] is True
+    answers = run(
+        stored,
+        ({"t": "photos", "refs": [UUID_A], "more": True}, ()),
+        ({"t": "photos", "refs": [], "prune": True}, ()),
+    )
+    assert answers[2] == {"t": "ok", "photos": 1, "forgotten": 2}
+    assert index.search(MediaQuery(source="photos")).total == 1
+    assert "listed" not in answers[-1]  # the done line holds counts only
+
+
 @pytest.mark.parametrize(
     ("change", "problem"),
     [

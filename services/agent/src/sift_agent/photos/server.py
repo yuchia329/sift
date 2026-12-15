@@ -8,7 +8,8 @@ Records, after the server's hello (which says `"photos": true`):
   (people named, albums, a caption), with no image.
 - {"t": "photos", "refs": [...], "prune": bool}: every photo the library still has; the others
   are forgotten. Refused when it would forget more than a fifth of the stored photos, unless
-  `prune` says the owner asked for it.
+  `prune` says the owner asked for it. A big library sends its list in parts: each part but the
+  last has `"more": true` and is only remembered (the hello says `"photo_list_parts": true`).
 - {"t": "originals_needed", "limit"}: which photos have no original in the bucket yet.
 - {"t": "original_url", "ref", "sha256", "bytes"} and {"t": "original_done", "ref", "sha256"}:
   copying an original to the bucket with a presigned PUT (`ORIGINALS=1`).
@@ -22,7 +23,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime
 from typing import Any
 
@@ -79,6 +80,11 @@ class PhotoStats:
     updated: int = 0
     forgotten: int = 0
     originals: int = 0
+    listed: set[str] = field(default_factory=set)  # the parts of a photo list so far
+
+    def counts(self) -> dict[str, int]:
+        """The counts for the log and the done line (never the refs)."""
+        return {f.name: v for f in fields(self) if isinstance(v := getattr(self, f.name), int)}
 
 
 def handle(
@@ -129,9 +135,13 @@ def handle(
         return {"t": "ok", "photo": ref, "updated": True}
     if kind == "photos":
         refs = header.get("refs")
-        if not isinstance(refs, list) or len(refs) > MAX_REFS:
+        if not isinstance(refs, list) or len(refs) + len(stats.listed) > MAX_REFS:
             raise PhotoRecordError("bad photo list")
-        keep = {r for r in refs if isinstance(r, str) and PHOTO_REF.fullmatch(r)}
+        listed = {r for r in refs if isinstance(r, str) and PHOTO_REF.fullmatch(r)}
+        if header.get("more") is True:
+            stats.listed |= listed
+            return {"t": "ok", "listed": len(stats.listed)}
+        keep, stats.listed = stats.listed | listed, set()
         stored = library.index.refs(PHOTOS_SOURCE, PHOTOS_OWNER)
         gone = stored - keep
         if gone and len(gone) > len(stored) * PRUNE_SHARE and header.get("prune") is not True:

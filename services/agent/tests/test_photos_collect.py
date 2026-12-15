@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from sift_agent.chats.bundle import import_bundle
+from sift_agent.chats.bundle import MAX_HEADER_BYTES, import_bundle, write_record
 from sift_agent.chats.collect import load_state
 from sift_agent.config import SyncSettings
 from sift_agent.media.index import MediaIndex, MediaQuery
@@ -224,6 +224,20 @@ def test_the_library_leaves_out_hidden_items_and_names_kinds() -> None:
     assert library_items(FakeHelper(), None)[0][3].uuid == SECRET  # type: ignore[arg-type]
 
 
+class BrokenTranscriber(FakeTranscriber):
+    def transcribe(self, path: Path, audio: dict | None = None) -> tuple[str, str]:
+        raise UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid continuation byte")
+
+
+def test_an_unexpected_error_fails_that_item_only(settings: SyncSettings) -> None:
+    state: dict[str, Any] = {"photos": {}}
+    report = send_library(settings, state, FakeHelper(), transcriber=BrokenTranscriber())
+    assert report.error is None, report.error
+    assert (report.photos, report.videos, report.failed) == (2, 0, 2)
+    assert report.failures["unexpected UnicodeDecodeError"] == 1
+    assert len(state["photos"]) == 2  # the video is tried again next run
+
+
 def test_photos_reach_the_server_once_with_text_frames_and_speech(
     settings: SyncSettings,
 ) -> None:
@@ -318,6 +332,58 @@ def test_deleted_photos_are_forgotten_only_with_a_full_list(settings: SyncSettin
     index = MediaIndex.open(settings.media_index_path)
     assert index.search(MediaQuery(source="photos")).total == 1
     index.close()
+
+
+def test_a_big_photo_list_goes_in_parts(
+    settings: SyncSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state: dict[str, Any] = {"photos": {}}
+    send_library(settings, state, FakeHelper())
+    monkeypatch.setattr(collect, "LIST_PART", 1)
+    fewer = FakeHelper([i for i in LIBRARY if i["uuid"] in (DINNER, BROKEN, PARTY)])
+    refused = send_library(settings, state, fewer)
+    assert refused.error and "forget 1 of 3" in refused.error  # all parts counted, not the last
+    report = send_library(settings, state, fewer, prune=True)
+    assert report.error is None and report.forgotten == 1  # the licence, in no part
+    index = MediaIndex.open(settings.media_index_path)
+    assert index.search(MediaQuery(source="photos")).total == 2
+    index.close()
+
+
+def test_a_real_library_list_fits_in_its_parts() -> None:
+    sent: list[bytes] = []
+
+    class FakeSession:
+        list_parts = True
+
+        def send(self, header: dict, *blocks: bytes) -> None:
+            stream = io.BytesIO()
+            write_record(stream, header, *blocks)
+            sent.append(stream.getvalue())
+
+        def pending(self):  # noqa: ANN201
+            return iter(())
+
+    run = Run(lambda: FakeSession(), {"photos": {}}, None, lambda line: None)  # type: ignore[arg-type,return-value]
+    run.send_list([f"{n:08X}-0D3E-4C5B-8A7F-1E2D3C4B5A69" for n in range(32_000)], prune=False)
+    assert len(sent) == 7
+    assert all(len(record.split(b"\n")[0]) < MAX_HEADER_BYTES // 4 for record in sent)
+
+
+def test_an_old_server_skips_a_big_list(settings: SyncSettings) -> None:
+    lines: list[str] = []
+
+    class OldSession:
+        list_parts = False
+        sent = 0
+
+        def send(self, header: dict, *blocks: bytes) -> None:
+            OldSession.sent += 1
+
+    run = Run(lambda: OldSession(), {"photos": {}}, None, lines.append)  # type: ignore[arg-type,return-value]
+    run.send_list(["A" * 36] * (collect.LIST_PART + 1), prune=False)
+    assert OldSession.sent == 0 and run.report.error is None
+    assert "make deploy" in lines[0]
 
 
 def test_originals_are_uploaded_with_the_servers_url() -> None:

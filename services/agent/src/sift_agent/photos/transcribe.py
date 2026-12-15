@@ -133,12 +133,53 @@ class Transcriber:
             done = subprocess.run(command, capture_output=True, timeout=3600)
             if done.returncode != 0 or not base.with_suffix(".json").exists():
                 raise TranscribeError(f"whisper-cli failed (exit {done.returncode})")
-            result = json.loads(base.with_suffix(".json").read_text(encoding="utf-8"))
-        language = (result.get("result") or {}).get("language")
-        lines = [
-            " ".join(str(seg.get("text", "")).split()) for seg in result.get("transcription") or []
-        ]
-        return (language if isinstance(language, str) else None), _tidy(lines)
+            raw = base.with_suffix(".json").read_bytes()
+        try:
+            return read_output(raw)
+        except (ValueError, AttributeError) as exc:
+            raise TranscribeError("whisper-cli wrote output that could not be read") from exc
+
+
+def read_output(raw: bytes) -> tuple[str | None, str]:
+    """(language, text) from whisper-cli's JSON.
+
+    whisper.cpp cuts segments at token boundaries, which can fall inside a character: one
+    segment ends with the first bytes of a Chinese character and the next starts with the
+    rest, so the file is not valid UTF-8. The bytes are kept as they are, and a character cut
+    at the end of a segment is moved to the start of the next one."""
+    result = json.loads(raw.decode("utf-8", "surrogateescape"))
+    language = (result.get("result") or {}).get("language")
+    lines: list[str] = []
+    carry = b""
+    for seg in result.get("transcription") or []:
+        data = carry + str(seg.get("text", "")).encode("utf-8", "surrogateescape")
+        data, carry = _cut_tail(data)
+        lines.append(_text(data))
+    return (language if isinstance(language, str) else None), _tidy(lines)
+
+
+def _text(data: bytes) -> str:
+    """Whole characters only: bytes that do not make one are dropped."""
+    return " ".join(data.decode("utf-8", "replace").replace("\ufffd", "").split())
+
+
+def _cut_tail(data: bytes) -> tuple[bytes, bytes]:
+    """(data, tail): the tail is a character whose last bytes are missing."""
+    for back in range(1, min(4, len(data)) + 1):
+        byte = data[-back]
+        if byte & 0xC0 == 0x80:  # a continuation byte: look further back for the lead
+            continue
+        need = (
+            2
+            if byte & 0xE0 == 0xC0
+            else 3
+            if byte & 0xF0 == 0xE0
+            else 4
+            if byte & 0xF8 == 0xF0
+            else 1
+        )
+        return (data[:-back], data[-back:]) if back < need else (data, b"")
+    return data, b""
 
 
 def _tidy(lines: list[str]) -> str:

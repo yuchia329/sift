@@ -58,6 +58,7 @@ MAX_FRAMES = 12
 CLOUD_BATCH = 500
 SAVE_EVERY = 50
 RECONNECTS = 5
+LIST_PART = 5000  # ids per photo-list record: ~200 KB, well under the 1 MB header limit
 _MIMES = {
     "public.heic": "image/heic",
     "public.heif": "image/heif",
@@ -283,6 +284,9 @@ class Maker:
         except (HelperError, TranscribeError, OSError) as exc:
             message = str(exc) if isinstance(exc, HelperError | TranscribeError) else "file error"
             return Prepared(item, {}, error=message, seconds=time.monotonic() - started)
+        except Exception as exc:  # one item never ends a long run: counted, tried next run
+            message = f"unexpected {type(exc).__name__}"
+            return Prepared(item, {}, error=message, seconds=time.monotonic() - started)
 
     def _make(self, item: LibraryItem, started: float) -> Prepared:
         helper = self._helper()
@@ -368,6 +372,7 @@ class Session:
         if not hello.get("photos"):
             raise ConnectionLost("the server is too old for photos: run make deploy first")
         self.store = str(hello.get("store"))
+        self.list_parts = hello.get("photo_list_parts") is True
 
     @classmethod
     def ssh(cls, host: str, command: str) -> Session:
@@ -533,6 +538,8 @@ class Run:
         if "forgotten" in message:
             self.report.forgotten = int(message.get("forgotten") or 0)
             return
+        if "listed" in message:  # a part of the photo list was taken
+            return
         item = self._waiting.pop(str(message.get("photo")), None)
         if item is None:
             return
@@ -553,10 +560,24 @@ class Run:
             self._since_save = 0
 
     def send_list(self, uuids: list[str], *, prune: bool) -> None:
-        """Every photo the library has: the server forgets the others."""
-        self.session.send({"t": "photos", "refs": uuids, "prune": prune})
-        for message in self.session.pending():
-            self.apply(message)
+        """Every photo the library has: the server forgets the others. A record header can
+        hold about 20,000 ids, so a bigger list goes in parts."""
+        if len(uuids) > LIST_PART and not self.session.list_parts:
+            self.progress(
+                "The server is too old to take a list of this many photos: photos deleted in"
+                " Photos are not removed from SIFT this run (make deploy, then run again)."
+            )
+            return
+        parts = [uuids[i : i + LIST_PART] for i in range(0, len(uuids), LIST_PART)] or [[]]
+        for number, part in enumerate(parts, 1):
+            header: dict[str, Any] = {"t": "photos", "refs": part, "prune": prune}
+            if number < len(parts):
+                header["more"] = True
+            self.session.send(header)
+            for message in self.session.pending():
+                self.apply(message)
+            if self.report.error:
+                return
 
     def expect(self, ref: str, item: LibraryItem) -> None:
         """An answer about this photo will come (an original's confirmation)."""
